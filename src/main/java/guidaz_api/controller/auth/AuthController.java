@@ -70,7 +70,7 @@ public class AuthController {
             throw new guidaz_api.exception.DadoInvalidoException("Preencha todos os campos.");
         }
         String email = r.email().trim().toLowerCase(Locale.ROOT);
-        String cpf = r.cpf().replaceAll("\D", "");
+        String cpf = r.cpf().replaceAll("\\D", "");
         String nascimento = r.nascimento().trim();
 
         Optional<Aluno> aluno = alunoRepository.findByEmail(email).filter(u -> confere(u.getCpf(), u.getNascimento(), cpf, nascimento));
@@ -90,7 +90,7 @@ public class AuthController {
 
     private boolean confere(String cpfGuardado, String nascGuardado, String cpf, String nasc) {
         return cpfGuardado != null && nascGuardado != null
-                && cpfGuardado.replaceAll("\D", "").equals(cpf) && nascGuardado.trim().equals(nasc);
+                && cpfGuardado.replaceAll("\\D", "").equals(cpf) && nascGuardado.trim().equals(nasc);
     }
 
     private boolean vazio(String valor) {
