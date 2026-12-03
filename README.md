@@ -9,7 +9,7 @@
 ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
 
-> **A Guidaz API** é o back-end em **Java + Spring Boot** responsável pelas regras de negócio, autenticação JWT, persistência relacional e integração com o aplicativo mobile **Guidaz** (`Ionic` + `Angular`). Centraliza toda a jornada de gestão de instrutores autônomos de direção e alunos: cadastro/documentação, pacotes e pagamentos via Pix, agenda e bloqueios, aulas, saldo de horas, avaliações e notificações[cite: 2, 3].
+> **A Guidaz API** é o back-end em **Java + Spring Boot** responsável pelas regras de negócio, autenticação JWT, persistência relacional e integração com o aplicativo mobile **Guidaz** (`Ionic` + `Angular`). Centraliza toda a jornada de gestão de instrutores autônomos de direção e alunos: cadastro/documentação, pacotes e pagamentos via Pix, agenda e bloqueios, aulas, saldo de horas, avaliações e notificações.
 
 ---
 
@@ -24,26 +24,26 @@ O sistema da Guidaz é dividido em dois repositórios integrados:
 
 ## ✨ Sobre o Back-end
 
-O back-end resolve a fragmentação operacional da rotina de instrutores autônomos e alunos por meio de uma API RESTful organizada em camadas (`controller`, `service`, `repository`, `model`, `dto`, `security`, `exception` e `config`), garantindo consistência transacional, controle de permissões e validação de regras de negócio[cite: 2, 3].
+O back-end resolve a fragmentação operacional da rotina de instrutores autônomos e alunos por meio de uma API RESTful organizada em camadas (`controller`, `service`, `repository`, `model`, `dto`, `security`, `exception` e `config`), garantindo consistência transacional, controle de permissões e validação de regras de negócio.
 
 ### Principais Tecnologias e Recursos
 - **Linguagem & Framework:** Java (JDK 17+) e Spring Boot.
-- **Persistência & Dados:** Spring Data JPA / Hibernate com banco relacional **MySQL** e *seeder* automático de catálogo de pacotes (`PacoteCatalogoSeeder`)[cite: 2, 3].
-- **Segurança:** Spring Security com autenticação baseada em **JWT** (`JwtAuthFilter`, `JwtService`, `UsuarioAutenticado`) e hash/validação de senhas (`SenhaService`)[cite: 2].
-- **Tratamento de Erros:** `GlobalExceptionHandler` padronizando exceções de domínio (`RegraNegocioException`, `RecursoNaoEncontradoException`, `AcessoNegadoException`, `DadoInvalidoException`)[cite: 2].
-- **Automação:** Job de expiração de pedidos (`PedidoExpiracaoJob`) e validações de cadastro (`ValidadorCadastro`)[cite: 2].
+- **Persistência & Dados:** Spring Data JPA / Hibernate com banco relacional **MySQL** e *seeder* automático de catálogo de pacotes (`PacoteCatalogoSeeder`).
+- **Segurança:** Spring Security com autenticação baseada em **JWT** (`JwtAuthFilter`, `JwtService`, `UsuarioAutenticado`) e hash/validação de senhas (`SenhaService`).
+- **Tratamento de Erros:** `GlobalExceptionHandler` padronizando exceções de domínio (`RegraNegocioException`, `RecursoNaoEncontradoException`, `AcessoNegadoException`, `DadoInvalidoException`).
+- **Automação:** Job de expiração de pedidos (`PedidoExpiracaoJob`) e validações de cadastro (`ValidadorCadastro`).
 
 ---
 
 ## 🚀 Funcionalidades da API
 
-- 🔐 **Autenticação & Segurança:** Login/autenticação com emissão de token JWT e controle de acesso por perfil[cite: 2].
-- 👨‍🎓 **Gestão de Alunos:** Cadastro, consulta, atualização, remoção e dados vinculados à jornada do aluno[cite: 2, 3].
-- 🚗 **Gestão de Instrutores & Documentos:** Cadastro, listagem/consulta, atualização de perfil/veículo/categorias e envio/gestão de documentos de instrutores (`DocumentoInstrutorController`)[cite: 2].
-- 📦 **Catálogo de Pacotes & Pedidos Pix:** Consulta de pacotes disponíveis (`PacoteController`), criação de pedidos, registro de comprovante Pix e aprovação/rejeição/cancelamento de pedidos (`PedidoPacoteController`, `PedidoPacoteService`)[cite: 2, 3].
-- 📅 **Agenda, Disponibilidade & Bloqueios:** Configuração de disponibilidade do instrutor, geração de *slots* livres e bloqueio pontual de horários (`DisponibilidadeInstrutorController`, `BloqueioAgendaController`)[cite: 2, 3].
-- 🚘 **Aulas, Saldo de Horas & Avaliações:** Agendamento de aulas, conclusão com validação de horário, histórico, resumo/saldo de horas e avaliações (`AulaController`, `AulaService`, `HorasService`, `AvaliacaoService`, `HistoricoService`)[cite: 2, 3].
-- 🔔 **Notificações:** Consulta e gerenciamento de notificações de eventos da plataforma (`NotificacaoController`, `NotificacaoService`)[cite: 2].
+- 🔐 **Autenticação & Segurança:** Login/autenticação com emissão de token JWT e controle de acesso por perfil.
+- 👨‍🎓 **Gestão de Alunos:** Cadastro, consulta, atualização, remoção e dados vinculados à jornada do aluno.
+- 🚗 **Gestão de Instrutores & Documentos:** Cadastro, listagem/consulta, atualização de perfil/veículo/categorias e envio/gestão de documentos de instrutores (`DocumentoInstrutorController`).
+- 📦 **Catálogo de Pacotes & Pedidos Pix:** Consulta de pacotes disponíveis (`PacoteController`), criação de pedidos, registro de comprovante Pix e aprovação/rejeição/cancelamento de pedidos (`PedidoPacoteController`, `PedidoPacoteService`).
+- 📅 **Agenda, Disponibilidade & Bloqueios:** Configuração de disponibilidade do instrutor, geração de *slots* livres e bloqueio pontual de horários (`DisponibilidadeInstrutorController`, `BloqueioAgendaController`).
+- 🚘 **Aulas, Saldo de Horas & Avaliações:** Agendamento de aulas, conclusão com validação de horário, histórico, resumo/saldo de horas e avaliações (`AulaController`, `AulaService`, `HorasService`, `AvaliacaoService`, `HistoricoService`).
+- 🔔 **Notificações:** Consulta e gerenciamento de notificações de eventos da plataforma (`NotificacaoController`, `NotificacaoService`).
 
 ---
 
