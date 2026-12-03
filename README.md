@@ -1,52 +1,77 @@
-# 🚗 Guidaz
+# ⚙️ Guidaz API (Back-end REST Spring Boot)
 
-![GitHub repo size](https://img.shields.io/github/repo-size/StephanieCaroll/guidaz?style=for-the-badge)
-![GitHub forks](https://img.shields.io/github/forks/StephanieCaroll/guidaz?style=for-the-badge)
-![GitHub issues](https://img.shields.io/github/issues/StephanieCaroll/guidaz?style=for-the-badge)
-![GitHub pull requests](https://img.shields.io/github/issues-pr/StephanieCaroll/guidaz?style=for-the-badge)
-![Ionic](https://img.shields.io/badge/Ionic-3880FF?style=for-the-badge&logo=ionic&logoColor=white)
-![Angular](https://img.shields.io/badge/Angular-DD0031?style=for-the-badge&logo=angular&logoColor=white)
+![GitHub repo size](https://img.shields.io/github/repo-size/StephanieCaroll/guidaz-backend?style=for-the-badge)
+![GitHub forks](https://img.shields.io/github/forks/StephanieCaroll/guidaz-backend?style=for-the-badge)
+![GitHub issues](https://img.shields.io/github/issues/StephanieCaroll/guidaz-backend?style=for-the-badge)
+![GitHub pull requests](https://img.shields.io/github/issues-pr/StephanieCaroll/guidaz-backend?style=for-the-badge)
+![Java](https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)
+![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
 
-> **A Plataforma Guidaz** é um ecossistema completo (Mobile + API REST) focado na centralização da gestão de instrutores autônomos de direção. O projeto foi desenvolvido com uma arquitetura moderna baseada em **Angular** e **Ionic** no front-end, e **Spring Boot** no back-end, garantindo uma jornada integrada de ponta a ponta.
-
-## 📂 Repositórios do Projeto
-
-O sistema da Guidaz é dividido em duas partes que funcionam em conjunto:
-
-- 📱 Front-end (Mobile App): [Repositório Front-end (Guidaz)](https://github.com/StephanieCaroll/Guidaz)
-- ⚙️ Back-end (API REST Spring Boot): [Repositório Back-end (guidaz-backend)](https://github.com/StephanieCaroll/guidaz-backend)
-
-## ✨ Sobre o Projeto
-
-O projeto resolve o problema de fragmentação na rotina dos instrutores, que utilizam várias ferramentas desconectadas (planilhas, WhatsApp, anotações). A Guidaz integra toda a jornada (contratação → agendamento → aula → registro → avaliação) em um único hub de gestão unificado.
-
-### Principais Tecnologias
-- **Front-end**: Angular, Ionic Framework, TypeScript, SCSS.
-- **Back-end**: Java, Spring Boot, Spring Data JPA, Spring Security, Banco de Dados Relacional.
-- **Arquitetura**: Componentização segmentada por perfis (Instrutor e Aluno) consumindo uma API RESTful robusta.
+> **A Guidaz API** é o back-end em **Java + Spring Boot** responsável pelas regras de negócio, autenticação JWT, persistência relacional e integração com o aplicativo mobile **Guidaz** (`Ionic` + `Angular`). Centraliza toda a jornada de gestão de instrutores autônomos de direção e alunos: cadastro/documentação, pacotes e pagamentos via Pix, agenda e bloqueios, aulas, saldo de horas, avaliações e notificações[cite: 2, 3].
 
 ---
 
-### 🚀 Funcionalidades do MVP
-- ✅ **Gestão de Agenda**: Definição e bloqueio de horários disponíveis pelo instrutor.
-- ✅ **Agendamento Autônomo**: Alunos podem visualizar horários livres e reservar aulas diretamente.
-- ✅ **Controle Financeiro**: Contratação de pacotes e gestão de pagamento via Pix com validação manual.
-- ✅ **Transparência Contábil**: Controle visual e detalhado do saldo de aulas (contratadas, realizadas e pendentes).
-- ✅ **Feedback**: Sistema de avaliação pós-aula (1 a 5 estrelas) com métricas de didática e pontualidade.
+## 📂 Repositórios do Projeto
+
+O sistema da Guidaz é dividido em dois repositórios integrados:
+
+- 📱 **Front-end (Mobile App):** [StephanieCaroll/Guidaz](https://github.com/StephanieCaroll/Guidaz)
+- ⚙️ **Back-end (API REST Spring Boot):** [StephanieCaroll/guidaz-backend](https://github.com/StephanieCaroll/guidaz-backend)
+
+---
+
+## ✨ Sobre o Back-end
+
+O back-end resolve a fragmentação operacional da rotina de instrutores autônomos e alunos por meio de uma API RESTful organizada em camadas (`controller`, `service`, `repository`, `model`, `dto`, `security`, `exception` e `config`), garantindo consistência transacional, controle de permissões e validação de regras de negócio[cite: 2, 3].
+
+### Principais Tecnologias e Recursos
+- **Linguagem & Framework:** Java (JDK 17+) e Spring Boot.
+- **Persistência & Dados:** Spring Data JPA / Hibernate com banco relacional **MySQL** e *seeder* automático de catálogo de pacotes (`PacoteCatalogoSeeder`)[cite: 2, 3].
+- **Segurança:** Spring Security com autenticação baseada em **JWT** (`JwtAuthFilter`, `JwtService`, `UsuarioAutenticado`) e hash/validação de senhas (`SenhaService`)[cite: 2].
+- **Tratamento de Erros:** `GlobalExceptionHandler` padronizando exceções de domínio (`RegraNegocioException`, `RecursoNaoEncontradoException`, `AcessoNegadoException`, `DadoInvalidoException`)[cite: 2].
+- **Automação:** Job de expiração de pedidos (`PedidoExpiracaoJob`) e validações de cadastro (`ValidadorCadastro`)[cite: 2].
+
+---
+
+## 🚀 Funcionalidades da API
+
+- 🔐 **Autenticação & Segurança:** Login/autenticação com emissão de token JWT e controle de acesso por perfil[cite: 2].
+- 👨‍🎓 **Gestão de Alunos:** Cadastro, consulta, atualização, remoção e dados vinculados à jornada do aluno[cite: 2, 3].
+- 🚗 **Gestão de Instrutores & Documentos:** Cadastro, listagem/consulta, atualização de perfil/veículo/categorias e envio/gestão de documentos de instrutores (`DocumentoInstrutorController`)[cite: 2].
+- 📦 **Catálogo de Pacotes & Pedidos Pix:** Consulta de pacotes disponíveis (`PacoteController`), criação de pedidos, registro de comprovante Pix e aprovação/rejeição/cancelamento de pedidos (`PedidoPacoteController`, `PedidoPacoteService`)[cite: 2, 3].
+- 📅 **Agenda, Disponibilidade & Bloqueios:** Configuração de disponibilidade do instrutor, geração de *slots* livres e bloqueio pontual de horários (`DisponibilidadeInstrutorController`, `BloqueioAgendaController`)[cite: 2, 3].
+- 🚘 **Aulas, Saldo de Horas & Avaliações:** Agendamento de aulas, conclusão com validação de horário, histórico, resumo/saldo de horas e avaliações (`AulaController`, `AulaService`, `HorasService`, `AvaliacaoService`, `HistoricoService`)[cite: 2, 3].
+- 🔔 **Notificações:** Consulta e gerenciamento de notificações de eventos da plataforma (`NotificacaoController`, `NotificacaoService`)[cite: 2].
+
+---
+
+## 🗂️ Estrutura de Pacotes (`src/main/java/guidaz_api`)
+
+```text
+guidaz_api/
+├── config/       # Configuração de segurança (JWT/CORS), Web e seeder de pacotes
+├── controller/   # Endpoints REST (auth, usuario, pedido, agenda, aula, notificacao)
+├── dto/          # Objetos de requisição e resposta por domínio
+├── exception/    # Exceções de negócio e tratamento global de erros HTTP
+├── model/        # Entidades JPA e enums (Usuario, Aluno, Instrutor, Aula, PedidoPacote, etc.)
+├── repository/   # Interfaces Spring Data JPA
+├── security/     # Filtro JWT, geração/validação de token e usuário autenticado
+├── service/      # Regras de negócio, cálculo de horas, avaliações, expiração e notificações
+└── util/         # Serviços de senha e validação de cadastro
+```
 
 ---
 
 ## 💻 Pré-requisitos
 
 Antes de começar, certifique-se de atender aos seguintes requisitos:
-- **Node.js** (v22.22.3 ou superior) e **npm**.
-- **Ionic CLI** instalado globalmente (`npm install -g @ionic/cli`).
-- **Java Development Kit (JDK 17 ou superior)** para rodar o back-end.
-- **Maven** (ou utilize o wrapper `./mvnw` incluso).
-- **MySQL** instalado e rodando localmente (porta 3306). [-->Caso você não saiba como baixar clique aqui <--](https://www.youtube.com/watch?v=VJL-sQ6pe-M)
-- Um editor de código (recomendado: **VS Code** para o front-end e **IntelliJ IDEA / Eclipse** para o back-end).
-
+- **Java Development Kit (JDK 17 ou superior)**.
+- **Maven** (ou utilize o Maven Wrapper `./mvnw` / `mvnw.cmd` incluído no repositório).
+- **MySQL** instalado e rodando localmente na porta `3306`.
+- Editor de código / IDE (recomendado: **VS Code** ou **IntelliJ IDEA**).
+- Cliente HTTP para testes de API (opcional: **Postman** ou **Insomnia**).
 ---
 
 ## 🚀 Como Executar o Projeto (Full-Stack)
@@ -159,17 +184,20 @@ Abaixo estão os principais endpoints expostos pelo Back-end para integração c
     }
     ```
 
-- **Listar Todos os Instrutores**
-  - **GET**: `http://localhost:8080/api/instrutores`
+- **Listar Instrutores:** `GET` `http://localhost:8080/api/instrutores`
+- **Atualizar Instrutor:** `PUT` `http://localhost:8080/api/instrutores/{id}`
+- **Deletar Instrutor:** `DELETE` `http://localhost:8080/api/instrutores/{id}`
+- **Documentos do Instrutor:** Endpoints gerenciados por `DocumentoInstrutorController`.
 
-- **Atualizar Instrutor**
-  - **PUT**: `http://localhost:8080/api/instrutores/{id}`
-  - *Exemplo de URL:* `http://localhost:8080/api/instrutores/1`
+### 📦 Pacotes & Pedidos (`/api/pacotes`, `/api/pedidos-pacote`)
+- **Catálogo de Pacotes:** `PacoteController`
+- **Pedidos de Pacote & Pix:** `PedidoPacoteController` (criação de pedido, envio de comprovante Pix, aprovação, rejeição e cancelamento).
 
-- **Deletar Instrutor**
-  - **DELETE**: `http://localhost:8080/api/instrutores/{id}`
-  - *Exemplo de URL:* `http://localhost:8080/api/instrutores/1`
-
+### 📅 Agenda, Aulas & Notificações
+- **Disponibilidade do Instrutor:** `DisponibilidadeInstrutorController`
+- **Bloqueio de Agenda:** `BloqueioAgendaController`
+- **Aulas & Avaliações:** `AulaController` (agendamento, conclusão de aula, histórico, resumo de horas e avaliação)
+- **Notificações:** `NotificacaoController`.
 ---
 
 ## 👥 Equipe e Divisão de Tarefas
