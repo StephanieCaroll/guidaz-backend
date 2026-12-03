@@ -9,7 +9,7 @@
 ![Spring Security](https://img.shields.io/badge/Spring_Security-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white)
 ![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
 
-<img src="src/assets/homeGuidaz.png" alt="Guidaz" width="1200">
+<img src="assets/homeGuidaz.png" alt="Guidaz" width="1200">
 
 > **A Guidaz API** é o back-end em **Java + Spring Boot** responsável pelas regras de negócio, autenticação JWT, persistência relacional e integração com o aplicativo mobile **Guidaz** (`Ionic` + `Angular`). Centraliza toda a jornada de gestão de instrutores autônomos de direção e alunos: cadastro/documentação, pacotes e pagamentos via Pix, agenda e bloqueios, aulas, saldo de horas, avaliações e notificações.
 
