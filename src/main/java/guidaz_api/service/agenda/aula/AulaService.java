@@ -4,22 +4,30 @@ import guidaz_api.dto.agenda.aula.AgendarAulaRequest;
 import guidaz_api.dto.agenda.aula.AulaHistoricoDTO;
 import guidaz_api.dto.agenda.aula.AvaliacaoRequest;
 import guidaz_api.dto.agenda.aula.ResumoInstrutorDTO;
+import guidaz_api.exception.AcessoNegadoException;
+import guidaz_api.exception.DadoInvalidoException;
 import guidaz_api.exception.RecursoNaoEncontradoException;
 import guidaz_api.exception.RegraNegocioException;
 import guidaz_api.model.aula.Aula;
+import guidaz_api.model.aula.Avaliacao;
 import guidaz_api.model.aula.StatusAula;
+import guidaz_api.model.aula.TipoAvaliador;
 import guidaz_api.model.pedido.PedidoPacote;
 import guidaz_api.model.pedido.PedidoPacoteHorario;
+import guidaz_api.model.pedido.StatusPedido;
 import guidaz_api.model.usuario.Aluno;
 import guidaz_api.model.usuario.Instrutor;
 import guidaz_api.repository.agenda.BloqueioAgendaRepository;
 import guidaz_api.repository.agenda.DisponibilidadeInstrutorRepository;
 import guidaz_api.repository.aula.AulaRepository;
+import guidaz_api.repository.aula.AvaliacaoRepository;
 import guidaz_api.repository.pedido.PedidoPacoteHorarioRepository;
+import guidaz_api.repository.pedido.PedidoPacoteRepository;
 import guidaz_api.repository.usuario.AlunoRepository;
 import guidaz_api.repository.usuario.InstrutorRepository;
+import guidaz_api.security.UsuarioAutenticado;
 import guidaz_api.service.notificacao.NotificacaoService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,38 +36,26 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class AulaService {
 
     private static final long PRAZO_CANCELAMENTO_HORAS = 24;
     private static final long DURACAO_PADRAO_MIN = 60;
     private static final DateTimeFormatter FORMATO_DATA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm");
 
-    @Autowired
-    private AulaRepository aulaRepository;
-
-    @Autowired
-    private AlunoRepository alunoRepository;
-
-    @Autowired
-    private InstrutorRepository instrutorRepository;
-
-    @Autowired
-    private BloqueioAgendaRepository bloqueioAgendaRepository;
-
-    @Autowired
-    private DisponibilidadeInstrutorRepository disponibilidadeInstrutorRepository;
-
-    @Autowired
-    private PedidoPacoteHorarioRepository pedidoHorarioRepository;
-
-    @Autowired
-    private NotificacaoService notificacaoService;
+    private final AulaRepository aulaRepository;
+    private final AlunoRepository alunoRepository;
+    private final InstrutorRepository instrutorRepository;
+    private final BloqueioAgendaRepository bloqueioAgendaRepository;
+    private final DisponibilidadeInstrutorRepository disponibilidadeInstrutorRepository;
+    private final PedidoPacoteHorarioRepository pedidoHorarioRepository;
+    private final PedidoPacoteRepository pedidoPacoteRepository;
+    private final AvaliacaoRepository avaliacaoRepository;
+    private final NotificacaoService notificacaoService;
 
     @Transactional
     public AulaHistoricoDTO agendar(AgendarAulaRequest request) {
@@ -69,8 +65,8 @@ public class AulaService {
 
         Aluno aluno = alunoRepository.findById(request.getAlunoId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Aluno não encontrado"));
-
-        Instrutor instrutor = instrutorRepository.findById(request.getInstrutorId())
+        // Trava o instrutor: duas reservas simultâneas no mesmo horário são serializadas.
+        Instrutor instrutor = instrutorRepository.buscarParaAtualizacao(request.getInstrutorId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Instrutor não encontrado"));
 
         LocalDate data = request.getDataAula();
@@ -80,19 +76,8 @@ public class AulaService {
         }
         LocalTime fim = request.getHoraFim() != null ? request.getHoraFim() : inicio.plusMinutes(DURACAO_PADRAO_MIN);
 
-        boolean origemAluno = request.getPedidoPacoteId() != null;
-
         validarHorario(data, inicio, fim);
-        validarDisponibilidadeEConflitos(
-                instrutor.getId(),
-                aluno.getId(),
-                data,
-                inicio,
-                fim,
-                null,
-                !origemAluno,
-                request.getPedidoPacoteId()
-        );
+        validarDisponibilidadeEConflitos(instrutor.getId(), aluno.getId(), data, inicio, fim, null, true, null);
 
         Aula aula = new Aula();
         aula.setAluno(aluno);
@@ -106,16 +91,8 @@ public class AulaService {
         aula.setStatus(StatusAula.AGENDADA);
 
         Aula salva = aulaRepository.save(aula);
-
-        String quando = descreverHorario(salva);
-        if (origemAluno) {
-            notificarInstrutor(salva, "AULA_AGENDADA", "Nova aula agendada",
-                    "Um aluno agendou uma aula para " + quando + ".");
-        } else {
-            notificarAluno(salva, "AULA_AGENDADA", "Nova aula agendada",
-                    "Seu instrutor agendou uma aula para " + quando + ".");
-        }
-
+        notificarAluno(salva, "AULA_AGENDADA", "Nova aula agendada",
+                "Seu instrutor agendou uma aula para " + descreverHorario(salva) + ".");
         return AulaHistoricoDTO.fromEntity(salva, false, null);
     }
 
@@ -124,42 +101,33 @@ public class AulaService {
         if (pedido == null || pedido.getAluno() == null || pedido.getInstrutor() == null) {
             throw new RegraNegocioException("Dados do pedido de pacote inválidos para gerar aulas.");
         }
-
         List<PedidoPacoteHorario> horarios = pedido.getHorarios();
         if (horarios == null || horarios.isEmpty()) {
             throw new RegraNegocioException("O pedido aprovado não possui horários para gerar aulas.");
         }
 
         Aluno aluno = pedido.getAluno();
-        Instrutor instrutor = pedido.getInstrutor();
+        Instrutor instrutor = instrutorRepository.buscarParaAtualizacao(pedido.getInstrutor().getId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Instrutor não encontrado"));
         String categoria = pedido.getCategoria() != null && !pedido.getCategoria().isBlank()
-                ? pedido.getCategoria().trim().toUpperCase()
-                : "B";
+                ? pedido.getCategoria().trim().toUpperCase() : "B";
         String observacaoPadrao = "Pacote: " + (pedido.getNomePacote() != null ? pedido.getNomePacote() : ("Categoria " + categoria));
 
         List<AulaHistoricoDTO> aulasCriadas = new ArrayList<>();
-
         for (PedidoPacoteHorario slot : horarios) {
             LocalDate data = slot.getData();
             LocalTime inicio = slot.getHoraInicio();
-            LocalTime fim = slot.getHoraFim() != null
-                    ? slot.getHoraFim()
+            LocalTime fim = slot.getHoraFim() != null ? slot.getHoraFim()
                     : (inicio != null ? inicio.plusMinutes(DURACAO_PADRAO_MIN) : null);
-
             if (data == null || inicio == null || fim == null) {
                 throw new RegraNegocioException("Horário inválido no pedido #" + pedido.getId() + ".");
             }
+            if (LocalDateTime.of(data, inicio).isBefore(LocalDateTime.now())) {
+                throw new RegraNegocioException("O horário de " + data.format(DateTimeFormatter.ofPattern("dd/MM")) + " às "
+                        + inicio + " já passou. Rejeite o pedido para que o aluno reagende.");
+            }
 
-            validarDisponibilidadeEConflitos(
-                    instrutor.getId(),
-                    aluno.getId(),
-                    data,
-                    inicio,
-                    fim,
-                    null,
-                    true,
-                    pedido.getId()
-            );
+            validarDisponibilidadeEConflitos(instrutor.getId(), aluno.getId(), data, inicio, fim, null, true, pedido.getId());
 
             Aula aula = new Aula();
             aula.setAluno(aluno);
@@ -175,21 +143,20 @@ public class AulaService {
             slot.setReservaAtiva(null);
             aulasCriadas.add(AulaHistoricoDTO.fromEntity(salva, false, null));
         }
-
         return aulasCriadas;
     }
 
     @Transactional
-    public AulaHistoricoDTO editarAula(Long id, AgendarAulaRequest request, String perfil) {
+    public AulaHistoricoDTO editarAula(Long id, AgendarAulaRequest request, UsuarioAutenticado user) {
         Aula aula = buscarEntidade(id);
+        exigirParticipante(aula, user);
         exigirAgendada(aula, "editadas");
+        instrutorRepository.buscarParaAtualizacao(aula.getInstrutor().getId());
 
         LocalDate novaData = request.getDataAula() != null ? request.getDataAula() : aula.getDataAula();
         LocalTime novoInicio = request.getHoraInicio() != null ? request.getHoraInicio() : aula.getHoraInicio();
         LocalTime novoFim = request.getHoraFim() != null ? request.getHoraFim() : fimEfetivo(aula);
-        if (novoInicio != null && novoFim == null) {
-            novoFim = novoInicio.plusMinutes(DURACAO_PADRAO_MIN);
-        }
+        if (novoInicio != null && novoFim == null) novoFim = novoInicio.plusMinutes(DURACAO_PADRAO_MIN);
 
         boolean horarioAlterado = !Objects.equals(novaData, aula.getDataAula())
                 || !Objects.equals(novoInicio, aula.getHoraInicio())
@@ -199,125 +166,102 @@ public class AulaService {
             if (novaData == null || novoInicio == null || novoFim == null) {
                 throw new RegraNegocioException("Informe a data e os horários de início e término da aula.");
             }
-            if (ehAluno(perfil) && dentroDoPrazoCritico(aula)) {
-                throw new RegraNegocioException(
-                        "Reagendamentos feitos pelo aluno exigem no mínimo " + PRAZO_CANCELAMENTO_HORAS
-                                + " horas de antecedência. Fale com o seu instrutor.");
+            if (user.ehAluno() && dentroDoPrazoCritico(aula)) {
+                throw new RegraNegocioException("Reagendamentos feitos pelo aluno exigem no mínimo "
+                        + PRAZO_CANCELAMENTO_HORAS + " horas de antecedência. Fale com o seu instrutor.");
             }
             validarHorario(novaData, novoInicio, novoFim);
-            validarDisponibilidadeEConflitos(
-                    aula.getInstrutor().getId(),
-                    aula.getAluno().getId(),
-                    novaData,
-                    novoInicio,
-                    novoFim,
-                    aula.getId(),
-                    false,
-                    null
-            );
-
+            validarDisponibilidadeEConflitos(aula.getInstrutor().getId(), aula.getAluno().getId(),
+                    novaData, novoInicio, novoFim, aula.getId(), false, null);
             aula.setDataAula(novaData);
             aula.setHoraInicio(novoInicio);
             aula.setHoraFim(novoFim);
         }
 
-        if (request.getLocalEncontro() != null) {
-            aula.setLocalEncontro(request.getLocalEncontro());
-        }
-        if (request.getObservacoes() != null) {
-            aula.setObservacoes(request.getObservacoes());
-        }
+        if (request.getLocalEncontro() != null) aula.setLocalEncontro(request.getLocalEncontro());
+        if (request.getObservacoes() != null) aula.setObservacoes(request.getObservacoes());
 
         Aula atualizada = aulaRepository.save(aula);
-
         if (horarioAlterado) {
             String quando = descreverHorario(atualizada);
-            if (ehAluno(perfil)) {
-                notificarInstrutor(atualizada, "AULA_REAGENDADA", "Aula reagendada",
-                        "O aluno reagendou a aula para " + quando + ".");
+            if (user.ehAluno()) {
+                notificarInstrutor(atualizada, "AULA_REAGENDADA", "Aula reagendada", "O aluno reagendou a aula para " + quando + ".");
             } else {
-                notificarAluno(atualizada, "AULA_REAGENDADA", "Aula reagendada",
-                        "Seu instrutor reagendou a aula para " + quando + ".");
+                notificarAluno(atualizada, "AULA_REAGENDADA", "Aula reagendada", "Seu instrutor reagendou a aula para " + quando + ".");
             }
         }
-
-        return AulaHistoricoDTO.fromEntity(atualizada, false, null);
+        return AulaHistoricoDTO.fromEntity(atualizada, user.ehAluno(), minhaNota(atualizada, user));
     }
 
     @Transactional(readOnly = true)
-    public AulaHistoricoDTO buscarPorId(Long id, String perfil) {
+    public AulaHistoricoDTO buscarPorId(Long id, UsuarioAutenticado user) {
         Aula aula = buscarEntidade(id);
-        boolean visaoAluno = "ALUNO".equalsIgnoreCase(perfil);
-        return AulaHistoricoDTO.fromEntity(aula, visaoAluno, null);
+        exigirParticipante(aula, user);
+        return AulaHistoricoDTO.fromEntity(aula, user.ehAluno(), minhaNota(aula, user));
     }
 
     @Transactional(readOnly = true)
     public List<AulaHistoricoDTO> historicoAluno(Long alunoId) {
-        return aulaRepository.findByAlunoIdOrderByDataAulaAscHoraInicioAsc(alunoId).stream()
-                .map(a -> AulaHistoricoDTO.fromEntity(a, true, null))
-                .collect(Collectors.toList());
+        return paraDTOs(aulaRepository.findByAlunoIdOrderByDataAulaAscHoraInicioAsc(alunoId), true);
     }
 
     @Transactional(readOnly = true)
     public List<AulaHistoricoDTO> proximasAluno(Long alunoId, int limite) {
-        return aulaRepository.findByAlunoIdAndStatusOrderByDataAulaAscHoraInicioAsc(alunoId, StatusAula.AGENDADA).stream()
-                .limit(limite)
-                .map(a -> AulaHistoricoDTO.fromEntity(a, true, null))
-                .collect(Collectors.toList());
+        List<Aula> aulas = aulaRepository.findByAlunoIdAndStatusOrderByDataAulaAscHoraInicioAsc(alunoId, StatusAula.AGENDADA)
+                .stream().limit(limiteSeguro(limite)).toList();
+        return paraDTOs(aulas, true);
     }
 
     @Transactional(readOnly = true)
     public List<AulaHistoricoDTO> historicoInstrutor(Long instrutorId) {
-        return aulaRepository.buscarPorInstrutorComAluno(instrutorId).stream()
-                .map(a -> AulaHistoricoDTO.fromEntity(a, false, null))
-                .collect(Collectors.toList());
+        return paraDTOs(aulaRepository.buscarPorInstrutorComAluno(instrutorId), false);
     }
 
     @Transactional(readOnly = true)
     public List<AulaHistoricoDTO> proximasInstrutor(Long instrutorId, int limite) {
-        return aulaRepository.findByInstrutorIdAndStatusOrderByDataAulaAscHoraInicioAsc(instrutorId, StatusAula.AGENDADA).stream()
-                .limit(limite)
-                .map(a -> AulaHistoricoDTO.fromEntity(a, false, null))
-                .collect(Collectors.toList());
+        List<Aula> aulas = aulaRepository.findByInstrutorIdAndStatusOrderByDataAulaAscHoraInicioAsc(instrutorId, StatusAula.AGENDADA)
+                .stream().limit(limiteSeguro(limite)).toList();
+        return paraDTOs(aulas, false);
     }
 
     @Transactional(readOnly = true)
     public ResumoInstrutorDTO obterResumoInstrutor(Long instrutorId) {
         List<Aula> aulas = aulaRepository.buscarPorInstrutorComAluno(instrutorId);
 
-        long totalAulas = aulas.size();
         long realizadas = aulas.stream().filter(a -> a.getStatus() == StatusAula.CONCLUIDA).count();
         long canceladas = aulas.stream().filter(a -> a.getStatus() == StatusAula.CANCELADA).count();
         long agendadas = aulas.stream().filter(a -> a.getStatus() == StatusAula.AGENDADA).count();
         long faltas = aulas.stream().filter(a -> a.getStatus() == StatusAula.FALTA_ALUNO).count();
 
-        long minutosRealizados = aulas.stream()
-                .filter(a -> a.getStatus() == StatusAula.CONCLUIDA && a.getHoraInicio() != null && a.getHoraFim() != null)
-                .mapToLong(a -> Duration.between(a.getHoraInicio(), a.getHoraFim()).toMinutes())
-                .sum();
+        long minutosRealizados = minutos(aulas, StatusAula.CONCLUIDA);
+        long minutosPendentes = minutos(aulas, StatusAula.AGENDADA);
 
-        long minutosPendentes = aulas.stream()
-                .filter(a -> a.getStatus() == StatusAula.AGENDADA && a.getHoraInicio() != null && a.getHoraFim() != null)
-                .mapToLong(a -> Duration.between(a.getHoraInicio(), a.getHoraFim()).toMinutes())
-                .sum();
+        List<Avaliacao> avaliacoes = avaliacaoRepository.avaliacoesDoInstrutor(instrutorId, TipoAvaliador.ALUNO);
+        Double media = avaliacoes.isEmpty() ? null
+                : Math.round(avaliacoes.stream().mapToInt(Avaliacao::getNota).average().orElse(0) * 10.0) / 10.0;
+
+        long pedidosPendentes = pedidoPacoteRepository
+                .findByInstrutorIdAndStatusOrderByCriadoEmDesc(instrutorId, StatusPedido.EM_ANALISE).size();
 
         return ResumoInstrutorDTO.builder()
-                .totalAulas(totalAulas)
+                .totalAulas(aulas.size())
                 .realizadas(realizadas)
                 .canceladas(canceladas)
                 .faltas(faltas)
                 .agendadas(agendadas)
                 .horasRealizadas(minutosRealizados / 60.0)
                 .horasPendentes(minutosPendentes / 60.0)
-                .mediaAvaliacoes(null)
+                .mediaAvaliacoes(media)
                 .totalAlunos(aulas.stream().map(a -> a.getAluno().getId()).distinct().count())
-                .pedidosPendentes(0)
+                .pedidosPendentes(pedidosPendentes)
                 .build();
     }
 
     @Transactional
-    public AulaHistoricoDTO concluirAula(Long id) {
+    public AulaHistoricoDTO concluirAula(Long id, UsuarioAutenticado user) {
         Aula aula = buscarEntidade(id);
+        if (!user.ehInstrutor()) throw new AcessoNegadoException("Apenas o instrutor pode concluir a aula.");
+        exigirParticipante(aula, user);
         exigirAgendada(aula, "concluídas");
 
         LocalDateTime inicio = inicioDaAula(aula);
@@ -327,19 +271,18 @@ public class AulaService {
 
         aula.setStatus(StatusAula.CONCLUIDA);
         Aula salva = aulaRepository.save(aula);
-
         notificarAluno(salva, "AULA_CONCLUIDA", "Aula concluída",
                 "Sua aula de " + descreverHorario(salva) + " foi concluída. Avalie o seu instrutor!");
-
-        return AulaHistoricoDTO.fromEntity(salva, false, null);
+        return AulaHistoricoDTO.fromEntity(salva, false, minhaNota(salva, user));
     }
 
     @Transactional
-    public AulaHistoricoDTO cancelarAula(Long id, String perfil) {
+    public AulaHistoricoDTO cancelarAula(Long id, UsuarioAutenticado user) {
         Aula aula = buscarEntidade(id);
+        exigirParticipante(aula, user);
         exigirAgendada(aula, "canceladas");
 
-        boolean porAluno = ehAluno(perfil);
+        boolean porAluno = user.ehAluno();
         boolean tardio = porAluno && dentroDoPrazoCritico(aula);
 
         aula.setStatus(tardio ? StatusAula.FALTA_ALUNO : StatusAula.CANCELADA);
@@ -350,24 +293,78 @@ public class AulaService {
             String complemento = tardio
                     ? " com menos de " + PRAZO_CANCELAMENTO_HORAS + "h de antecedência e foi registrada como falta."
                     : ". O horário foi liberado.";
-            notificarInstrutor(salva, "AULA_CANCELADA", "Aula cancelada",
-                    "O aluno cancelou a aula de " + quando + complemento);
+            notificarInstrutor(salva, "AULA_CANCELADA", "Aula cancelada", "O aluno cancelou a aula de " + quando + complemento);
         } else {
             notificarAluno(salva, "AULA_CANCELADA", "Aula cancelada",
                     "Seu instrutor cancelou a aula de " + quando + ". O crédito foi devolvido e o horário liberado.");
         }
-
-        return AulaHistoricoDTO.fromEntity(salva, false, null);
+        return AulaHistoricoDTO.fromEntity(salva, porAluno, minhaNota(salva, user));
     }
 
-    public void avaliar(Long id, AvaliacaoRequest request) {
-        Aula aula = aulaRepository.findById(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Aula não encontrada"));
+    @Transactional
+    public void avaliar(Long id, AvaliacaoRequest request, UsuarioAutenticado user) {
+        Aula aula = buscarEntidade(id);
+        exigirParticipante(aula, user);
+        if (aula.getStatus() != StatusAula.CONCLUIDA) {
+            throw new RegraNegocioException("Só é possível avaliar aulas concluídas.");
+        }
+        if (request == null || request.getNota() == null || request.getNota() < 1 || request.getNota() > 5) {
+            throw new DadoInvalidoException("A nota deve ser entre 1 e 5.");
+        }
+
+        TipoAvaliador tipo = tipoDe(user);
+        Avaliacao avaliacao = avaliacaoRepository.findByAulaIdAndTipoAvaliador(id, tipo)
+                .orElseGet(() -> Avaliacao.builder().aula(aula).tipoAvaliador(tipo).build());
+        avaliacao.setNota(request.getNota());
+        String comentario = request.getComentario() == null ? null : request.getComentario().trim();
+        if (comentario != null && comentario.length() > 500) comentario = comentario.substring(0, 500);
+        avaliacao.setComentario(comentario == null || comentario.isEmpty() ? null : comentario);
+        avaliacaoRepository.save(avaliacao);
+    }
+
+    private List<AulaHistoricoDTO> paraDTOs(List<Aula> aulas, boolean visaoAluno) {
+        Map<Long, Integer> notas = new HashMap<>();
+        if (!aulas.isEmpty()) {
+            List<Long> ids = aulas.stream().map(Aula::getId).toList();
+            TipoAvaliador tipo = visaoAluno ? TipoAvaliador.ALUNO : TipoAvaliador.INSTRUTOR;
+            for (Avaliacao a : avaliacaoRepository.buscarPorAulasETipo(ids, tipo)) {
+                notas.putIfAbsent(a.getAula().getId(), a.getNota());
+            }
+        }
+        return aulas.stream()
+                .map(a -> AulaHistoricoDTO.fromEntity(a, visaoAluno, notas.get(a.getId())))
+                .collect(Collectors.toList());
+    }
+
+    private Integer minhaNota(Aula aula, UsuarioAutenticado user) {
+        return avaliacaoRepository.findByAulaIdAndTipoAvaliador(aula.getId(), tipoDe(user))
+                .map(Avaliacao::getNota).orElse(null);
+    }
+
+    private TipoAvaliador tipoDe(UsuarioAutenticado user) {
+        return user.ehAluno() ? TipoAvaliador.ALUNO : TipoAvaliador.INSTRUTOR;
+    }
+
+    private int limiteSeguro(int limite) {
+        return Math.max(1, Math.min(limite, 50));
+    }
+
+    private long minutos(List<Aula> aulas, StatusAula status) {
+        return aulas.stream()
+                .filter(a -> a.getStatus() == status && a.getHoraInicio() != null && a.getHoraFim() != null)
+                .mapToLong(a -> Duration.between(a.getHoraInicio(), a.getHoraFim()).toMinutes())
+                .sum();
+    }
+
+    private void exigirParticipante(Aula aula, UsuarioAutenticado user) {
+        boolean participa = user.ehAluno()
+                ? aula.getAluno().getId().equals(user.id())
+                : user.ehInstrutor() && aula.getInstrutor().getId().equals(user.id());
+        if (!participa) throw new AcessoNegadoException("Você não participa desta aula.");
     }
 
     private Aula buscarEntidade(Long id) {
-        return aulaRepository.findById(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Aula não encontrada"));
+        return aulaRepository.findById(id).orElseThrow(() -> new RecursoNaoEncontradoException("Aula não encontrada"));
     }
 
     private void exigirAgendada(Aula aula, String acao) {
@@ -377,9 +374,7 @@ public class AulaService {
     }
 
     private void validarHorario(LocalDate data, LocalTime inicio, LocalTime fim) {
-        if (!fim.isAfter(inicio)) {
-            throw new RegraNegocioException("O horário de término deve ser posterior ao de início.");
-        }
+        if (!fim.isAfter(inicio)) throw new RegraNegocioException("O horário de término deve ser posterior ao de início.");
         if (LocalDateTime.of(data, inicio).isBefore(LocalDateTime.now())) {
             throw new RegraNegocioException("Não é possível marcar a aula para um horário que já passou.");
         }
@@ -388,18 +383,14 @@ public class AulaService {
     private void validarDisponibilidadeEConflitos(Long instrutorId, Long alunoId, LocalDate data,
                                                   LocalTime inicio, LocalTime fim, Long aulaIgnoradaId,
                                                   boolean considerarReservasDePedido, Long pedidoIgnoradoId) {
-        boolean dentroDaDisponibilidade = disponibilidadeInstrutorRepository
+        boolean dentro = disponibilidadeInstrutorRepository
                 .findByInstrutorIdAndDiaSemanaAndAtivoTrue(instrutorId, data.getDayOfWeek()).stream()
                 .anyMatch(d -> !inicio.isBefore(d.getHoraInicio()) && !fim.isAfter(d.getHoraFim()));
-        if (!dentroDaDisponibilidade) {
-            throw new RegraNegocioException("O instrutor não possui disponibilidade neste dia e horário.");
-        }
+        if (!dentro) throw new RegraNegocioException("O instrutor não possui disponibilidade neste dia e horário.");
 
         boolean bloqueado = bloqueioAgendaRepository.findByInstrutorIdAndData(instrutorId, data).stream()
                 .anyMatch(b -> sobrepoe(inicio, fim, b.getHoraInicio(), b.getHoraFim()));
-        if (bloqueado) {
-            throw new RegraNegocioException("O instrutor bloqueou este horário na agenda.");
-        }
+        if (bloqueado) throw new RegraNegocioException("O instrutor bloqueou este horário na agenda.");
 
         List<Aula> aulasInstrutor = aulaRepository
                 .findByInstrutorIdAndStatusOrderByDataAulaAscHoraInicioAsc(instrutorId, StatusAula.AGENDADA);
@@ -414,53 +405,38 @@ public class AulaService {
         }
 
         if (considerarReservasDePedido) {
-            List<PedidoPacoteHorario> reservas =
-                    pedidoHorarioRepository.findByInstrutorIdAndDataAndReservaAtiva(instrutorId, data, 1);
-            boolean reservado = reservas.stream()
-                    .filter(r -> pedidoIgnoradoId == null
-                            || r.getPedido() == null
+            boolean reservado = pedidoHorarioRepository.findByInstrutorIdAndDataAndReservaAtiva(instrutorId, data, 1).stream()
+                    .filter(r -> pedidoIgnoradoId == null || r.getPedido() == null
                             || !Objects.equals(r.getPedido().getId(), pedidoIgnoradoId))
-                    .anyMatch(r -> sobrepoe(inicio, fim, r.getHoraInicio(),
-                            r.getHoraInicio().plusMinutes(DURACAO_PADRAO_MIN)));
-            if (reservado) {
-                throw new RegraNegocioException("Este horário está reservado por outro aluno.");
-            }
+                    .anyMatch(r -> sobrepoe(inicio, fim, r.getHoraInicio(), r.getHoraInicio().plusMinutes(DURACAO_PADRAO_MIN)));
+            if (reservado) throw new RegraNegocioException("Este horário está reservado por outro aluno.");
         }
     }
 
-    private boolean existeAulaSobreposta(List<Aula> aulas, LocalDate data, LocalTime inicio, LocalTime fim,
-                                         Long aulaIgnoradaId) {
+    private boolean existeAulaSobreposta(List<Aula> aulas, LocalDate data, LocalTime inicio, LocalTime fim, Long ignorarId) {
         return aulas.stream()
-                .filter(a -> !Objects.equals(a.getId(), aulaIgnoradaId))
+                .filter(a -> !Objects.equals(a.getId(), ignorarId))
                 .filter(a -> data.equals(a.getDataAula()) && a.getHoraInicio() != null)
                 .anyMatch(a -> sobrepoe(inicio, fim, a.getHoraInicio(), fimEfetivo(a)));
     }
 
-    private static boolean sobrepoe(LocalTime inicio1, LocalTime fim1, LocalTime inicio2, LocalTime fim2) {
-        return inicio1.isBefore(fim2) && fim1.isAfter(inicio2);
+    private static boolean sobrepoe(LocalTime i1, LocalTime f1, LocalTime i2, LocalTime f2) {
+        return i1.isBefore(f2) && f1.isAfter(i2);
     }
 
     private LocalTime fimEfetivo(Aula aula) {
-        if (aula.getHoraFim() != null) {
-            return aula.getHoraFim();
-        }
+        if (aula.getHoraFim() != null) return aula.getHoraFim();
         return aula.getHoraInicio() != null ? aula.getHoraInicio().plusMinutes(DURACAO_PADRAO_MIN) : null;
     }
 
     private LocalDateTime inicioDaAula(Aula aula) {
-        if (aula.getDataAula() == null || aula.getHoraInicio() == null) {
-            return null;
-        }
+        if (aula.getDataAula() == null || aula.getHoraInicio() == null) return null;
         return LocalDateTime.of(aula.getDataAula(), aula.getHoraInicio());
     }
 
     private boolean dentroDoPrazoCritico(Aula aula) {
         LocalDateTime inicio = inicioDaAula(aula);
         return inicio != null && LocalDateTime.now().plusHours(PRAZO_CANCELAMENTO_HORAS).isAfter(inicio);
-    }
-
-    private boolean ehAluno(String perfil) {
-        return "ALUNO".equalsIgnoreCase(perfil);
     }
 
     private String descreverHorario(Aula aula) {

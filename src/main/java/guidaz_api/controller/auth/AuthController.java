@@ -2,12 +2,12 @@ package guidaz_api.controller.auth;
 
 import guidaz_api.model.usuario.Aluno;
 import guidaz_api.model.usuario.Instrutor;
-import guidaz_api.model.usuario.Usuario;
 import guidaz_api.repository.usuario.AlunoRepository;
 import guidaz_api.repository.usuario.InstrutorRepository;
+import guidaz_api.security.JwtService;
+import guidaz_api.util.SenhaService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,33 +15,23 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Login de aluno e instrutor: POST /api/auth/login com { "email": ..., "senha": ... }.
- *
- * O cadastro grava a senha com BCrypt, então a conferência precisa ser feita aqui no
- * back-end (o front não recebe mais a senha). Contas antigas, criadas antes da
- * criptografia, ainda têm a senha em texto: elas entram normalmente e, nesse primeiro
- * login, a senha é convertida para BCrypt.
- *
- * Projeto acadêmico: não há token/JWT; o front guarda os dados do usuário na sessão local.
- */
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = "*")
 public class AuthController {
 
     private static final String MENSAGEM_INVALIDO = "E-mail ou senha incorretos.";
 
     private final AlunoRepository alunoRepository;
     private final InstrutorRepository instrutorRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final SenhaService senhaService;
+    private final JwtService jwtService;
 
-    public AuthController(AlunoRepository alunoRepository,
-                          InstrutorRepository instrutorRepository,
-                          PasswordEncoder passwordEncoder) {
+    public AuthController(AlunoRepository alunoRepository, InstrutorRepository instrutorRepository,
+                          SenhaService senhaService, JwtService jwtService) {
         this.alunoRepository = alunoRepository;
         this.instrutorRepository = instrutorRepository;
-        this.passwordEncoder = passwordEncoder;
+        this.senhaService = senhaService;
+        this.jwtService = jwtService;
     }
 
     public record LoginRequest(String email, String senha) {}
@@ -57,42 +47,50 @@ public class AuthController {
         String senha = request.senha();
 
         Optional<Aluno> aluno = alunoRepository.findByEmail(email);
-        if (aluno.isPresent() && senhaConfere(aluno.get(), senha)) {
+        if (aluno.isPresent() && senhaService.confere(aluno.get(), senha)) {
             alunoRepository.save(aluno.get());
-            return ResponseEntity.ok(aluno.get());
+            return ResponseEntity.ok(jwtService.respostaAuth(aluno.get(), "aluno"));
         }
 
         Optional<Instrutor> instrutor = instrutorRepository.findByEmail(email);
-        if (instrutor.isPresent() && senhaConfere(instrutor.get(), senha)) {
+        if (instrutor.isPresent() && senhaService.confere(instrutor.get(), senha)) {
             instrutorRepository.save(instrutor.get());
-            return ResponseEntity.ok(instrutor.get());
+            return ResponseEntity.ok(jwtService.respostaAuth(instrutor.get(), "instrutor"));
         }
 
-        // Mesma resposta para e-mail inexistente e senha errada, para não revelar quais e-mails existem.
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("erro", MENSAGEM_INVALIDO));
     }
 
-    /**
-     * Confere a senha digitada. Se a conta ainda guarda a senha em texto (cadastro antigo)
-     * e ela confere, já troca pelo hash BCrypt.
-     */
-    private boolean senhaConfere(Usuario usuario, String senhaDigitada) {
-        String guardada = usuario.getSenha();
-        if (vazio(guardada)) {
-            return false;
+    public record RedefinirSenhaRequest(String email, String cpf, String nascimento, String novaSenha) {}
+
+    @PostMapping("/redefinir-senha")
+    @Transactional
+    public ResponseEntity<?> redefinirSenha(@RequestBody(required = false) RedefinirSenhaRequest r) {
+        if (r == null || vazio(r.email()) || vazio(r.cpf()) || vazio(r.nascimento()) || vazio(r.novaSenha())) {
+            throw new guidaz_api.exception.DadoInvalidoException("Preencha todos os campos.");
         }
-        if (ehBcrypt(guardada)) {
-            return passwordEncoder.matches(senhaDigitada, guardada);
+        String email = r.email().trim().toLowerCase(Locale.ROOT);
+        String cpf = r.cpf().replaceAll("\D", "");
+        String nascimento = r.nascimento().trim();
+
+        Optional<Aluno> aluno = alunoRepository.findByEmail(email).filter(u -> confere(u.getCpf(), u.getNascimento(), cpf, nascimento));
+        if (aluno.isPresent()) {
+            senhaService.definir(aluno.get(), r.novaSenha());
+            alunoRepository.save(aluno.get());
+            return ResponseEntity.noContent().build();
         }
-        if (guardada.equals(senhaDigitada)) {
-            usuario.setSenha(passwordEncoder.encode(senhaDigitada));
-            return true;
+        Optional<Instrutor> instrutor = instrutorRepository.findByEmail(email).filter(u -> confere(u.getCpf(), u.getNascimento(), cpf, nascimento));
+        if (instrutor.isPresent()) {
+            senhaService.definir(instrutor.get(), r.novaSenha());
+            instrutorRepository.save(instrutor.get());
+            return ResponseEntity.noContent().build();
         }
-        return false;
+        throw new guidaz_api.exception.DadoInvalidoException("Os dados informados não conferem.");
     }
 
-    private boolean ehBcrypt(String senha) {
-        return senha.startsWith("$2a$") || senha.startsWith("$2b$") || senha.startsWith("$2y$");
+    private boolean confere(String cpfGuardado, String nascGuardado, String cpf, String nasc) {
+        return cpfGuardado != null && nascGuardado != null
+                && cpfGuardado.replaceAll("\D", "").equals(cpf) && nascGuardado.trim().equals(nasc);
     }
 
     private boolean vazio(String valor) {

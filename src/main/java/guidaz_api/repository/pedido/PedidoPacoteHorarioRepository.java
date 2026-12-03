@@ -11,4 +11,5 @@ public interface PedidoPacoteHorarioRepository extends JpaRepository<PedidoPacot
     boolean existsByAlunoIdAndDataAndHoraInicioAndReservaAtiva(Long alunoId, LocalDate data, LocalTime horaInicio, Integer reservaAtiva);
     List<PedidoPacoteHorario> findByInstrutorIdAndDataAndReservaAtiva(Long instrutorId, LocalDate data, Integer reservaAtiva);
     List<PedidoPacoteHorario> findByPedidoIdOrderByDataAscHoraInicioAsc(Long pedidoId);
+    List<PedidoPacoteHorario> findByInstrutorIdAndReservaAtivaAndDataGreaterThanEqual(Long instrutorId, Integer reservaAtiva, LocalDate data);
 }

@@ -48,6 +48,11 @@ public abstract class Usuario {
     @Column(nullable = false)
     private String perfil;
 
+    private String genero;
+
+    @Column(name = "mostrar_telefone")
+    private Boolean mostrarTelefone;
+
     @Column(name = "foto_url")
     private String fotoUrl;
 

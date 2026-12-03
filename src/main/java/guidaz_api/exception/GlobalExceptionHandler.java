@@ -16,6 +16,11 @@ public class GlobalExceptionHandler {
         return resposta(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
+    @ExceptionHandler(AcessoNegadoException.class)
+    public ResponseEntity<?> negado(AcessoNegadoException e) {
+        return resposta(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
     @ExceptionHandler(RegraNegocioException.class)
     public ResponseEntity<?> conflito(RegraNegocioException e) {
         return resposta(HttpStatus.CONFLICT, e.getMessage());
@@ -30,17 +35,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<?> conflitoBanco(DataIntegrityViolationException e) {
         String detalhe = extrairMensagemCompleta(e).toLowerCase();
 
+        if (detalhe.contains("uk_pedido_horario")) {
+            return resposta(HttpStatus.CONFLICT,
+                    "Um dos horários acabou de ser reservado. Atualize a disponibilidade e tente novamente.");
+        }
         if (detalhe.contains("cpf")) {
-            return resposta(HttpStatus.CONFLICT, "Cpf ja cadastrado");
+            return resposta(HttpStatus.CONFLICT, "CPF já cadastrado.");
         }
         if (detalhe.contains("email")) {
-            return resposta(HttpStatus.CONFLICT, "E-mail ja cadastrado");
+            return resposta(HttpStatus.CONFLICT, "E-mail já cadastrado.");
         }
-
-        return resposta(
-                HttpStatus.CONFLICT,
-                "Um dos horários acabou de ser reservado. Atualize a disponibilidade e tente novamente."
-        );
+        return resposta(HttpStatus.CONFLICT,
+                "Operação não permitida: existem registros vinculados ou os dados já estão em uso.");
     }
 
     private String extrairMensagemCompleta(Throwable throwable) {

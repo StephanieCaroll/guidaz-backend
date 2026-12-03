@@ -9,7 +9,9 @@ import java.util.List;
 public record PedidoPacoteDTO(
         Long id,
         Long alunoId,
+        String alunoNome,
         Long instrutorId,
+        String instrutorNome,
         Long pacoteId,
         String nomePacote,
         String categoria,
@@ -18,6 +20,7 @@ public record PedidoPacoteDTO(
         StatusPedido status,
         LocalDateTime criadoEm,
         LocalDateTime comprovanteInformadoEm,
+        boolean temComprovante,
         String comprovanteUrl,
         String comprovanteNome,
         LocalDateTime analisadoEm,
@@ -26,10 +29,13 @@ public record PedidoPacoteDTO(
         List<HorarioPedidoDTO> horarios
 ) {
     public static PedidoPacoteDTO de(PedidoPacote p) {
+        String comprovante = p.getComprovanteUrl();
         return new PedidoPacoteDTO(
                 p.getId(),
                 p.getAluno().getId(),
+                p.getAluno().getNome(),
                 p.getInstrutor().getId(),
+                p.getInstrutor().getNome(),
                 p.getPacoteId(),
                 p.getNomePacote(),
                 p.getCategoria(),
@@ -38,12 +44,19 @@ public record PedidoPacoteDTO(
                 p.getStatus(),
                 p.getCriadoEm(),
                 p.getComprovanteInformadoEm(),
-                p.getComprovanteUrl(),
+                comprovante != null && !comprovante.isBlank(),
+                comprovante,
                 p.getComprovanteNome(),
                 p.getAnalisadoEm(),
                 p.getCanceladoEm(),
                 p.getMotivoRejeicao(),
                 p.getHorarios().stream().map(HorarioPedidoDTO::de).toList()
         );
+    }
+
+    public PedidoPacoteDTO semComprovante() {
+        return new PedidoPacoteDTO(id, alunoId, alunoNome, instrutorId, instrutorNome, pacoteId, nomePacote,
+                categoria, quantidadeAulas, precoTotal, status, criadoEm, comprovanteInformadoEm, temComprovante,
+                null, comprovanteNome, analisadoEm, canceladoEm, motivoRejeicao, horarios);
     }
 }

@@ -1,6 +1,7 @@
 package guidaz_api.service.agenda;
 
 import guidaz_api.dto.agenda.BloqueioAgendaDTO;
+import guidaz_api.exception.AcessoNegadoException;
 import guidaz_api.exception.RecursoNaoEncontradoException;
 import guidaz_api.exception.RegraNegocioException;
 import guidaz_api.model.agenda.BloqueioAgenda;
@@ -33,14 +34,12 @@ public class BloqueioAgendaService {
 
     @Transactional(readOnly = true)
     public List<BloqueioAgendaDTO> buscarPorInstrutor(Long instrutorId) {
-        return bloqueioRepository.findByInstrutorId(instrutorId).stream()
-                .map(this::toDTO)
-                .toList();
+        return bloqueioRepository.findByInstrutorId(instrutorId).stream().map(this::toDTO).toList();
     }
 
     @Transactional
     public BloqueioAgendaDTO criarBloqueio(Long instrutorId, BloqueioAgendaDTO dto) {
-        Instrutor instrutor = instrutorRepository.findById(instrutorId)
+        Instrutor instrutor = instrutorRepository.buscarParaAtualizacao(instrutorId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Instrutor não encontrado com ID: " + instrutorId));
 
         validarPeriodo(dto);
@@ -52,17 +51,18 @@ public class BloqueioAgendaService {
         entity.setHoraInicio(dto.getHoraInicio());
         entity.setHoraFim(dto.getHoraFim());
         entity.setMotivo(dto.getMotivo());
-
-        BloqueioAgenda salvo = bloqueioRepository.save(entity);
-        return toDTO(salvo);
+        return toDTO(bloqueioRepository.save(entity));
     }
 
+    /** Só o instrutor dono do bloqueio pode removê-lo. */
     @Transactional
-    public void removerBloqueio(Long bloqueioId) {
-        if (!bloqueioRepository.existsById(bloqueioId)) {
-            throw new RecursoNaoEncontradoException("Bloqueio não encontrado.");
+    public void removerBloqueio(Long bloqueioId, Long instrutorId) {
+        BloqueioAgenda bloqueio = bloqueioRepository.findById(bloqueioId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Bloqueio não encontrado."));
+        if (bloqueio.getInstrutor() == null || !bloqueio.getInstrutor().getId().equals(instrutorId)) {
+            throw new AcessoNegadoException("Este bloqueio pertence a outro instrutor.");
         }
-        bloqueioRepository.deleteById(bloqueioId);
+        bloqueioRepository.delete(bloqueio);
     }
 
     private void validarPeriodo(BloqueioAgendaDTO dto) {
@@ -97,18 +97,12 @@ public class BloqueioAgendaService {
         }
     }
 
-    private static boolean sobrepoe(LocalTime inicio1, LocalTime fim1, LocalTime inicio2, LocalTime fim2) {
-        return inicio1.isBefore(fim2) && fim1.isAfter(inicio2);
+    private static boolean sobrepoe(LocalTime i1, LocalTime f1, LocalTime i2, LocalTime f2) {
+        return i1.isBefore(f2) && f1.isAfter(i2);
     }
 
-    private BloqueioAgendaDTO toDTO(BloqueioAgenda entity) {
-        return new BloqueioAgendaDTO(
-                entity.getId(),
-                entity.getInstrutor() != null ? entity.getInstrutor().getId() : null,
-                entity.getData(),
-                entity.getHoraInicio(),
-                entity.getHoraFim(),
-                entity.getMotivo()
-        );
+    private BloqueioAgendaDTO toDTO(BloqueioAgenda e) {
+        return new BloqueioAgendaDTO(e.getId(), e.getInstrutor() != null ? e.getInstrutor().getId() : null,
+                e.getData(), e.getHoraInicio(), e.getHoraFim(), e.getMotivo());
     }
 }

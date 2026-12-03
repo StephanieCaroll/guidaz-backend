@@ -10,6 +10,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "tb_instrutores")
 @Getter
@@ -25,7 +27,16 @@ public class Instrutor extends Usuario {
     private String veiculoModelo;
     private Integer veiculoAno;
     private String veiculoPlaca;
-    
+
+    private String cnh;
+    private String credencial;
+
+    @Column(name = "chave_pix", length = 140)
+    private String chavePix;
+
+    @Column(name = "valor_hora", precision = 10, scale = 2)
+    private BigDecimal valorHora;
+
     @Column(length = 300)
     private String biografia;
 }

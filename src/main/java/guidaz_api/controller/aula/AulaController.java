@@ -3,99 +3,106 @@ package guidaz_api.controller.aula;
 import guidaz_api.dto.agenda.aula.AgendarAulaRequest;
 import guidaz_api.dto.agenda.aula.AulaHistoricoDTO;
 import guidaz_api.dto.agenda.aula.AvaliacaoRequest;
+import guidaz_api.dto.agenda.aula.ResumoHorasDTO;
 import guidaz_api.dto.agenda.aula.ResumoInstrutorDTO;
+import guidaz_api.exception.DadoInvalidoException;
+import guidaz_api.security.UsuarioAutenticado;
 import guidaz_api.service.agenda.aula.AulaService;
-import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
+import guidaz_api.service.agenda.aula.HorasService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/aulas")
-@CrossOrigin(origins = "*")
 public class AulaController {
 
-    @Autowired
-    private AulaService aulaService;
+    private final AulaService aulaService;
+    private final HorasService horasService;
 
-    @PostMapping
-    public ResponseEntity<AulaHistoricoDTO> agendar(@Valid @RequestBody AgendarAulaRequest request) {
-        AulaHistoricoDTO novaAula = aulaService.agendar(request);
-        return ResponseEntity.ok(novaAula);
+    public AulaController(AulaService aulaService, HorasService horasService) {
+        this.aulaService = aulaService;
+        this.horasService = horasService;
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<AulaHistoricoDTO> buscarPorId(
-            @PathVariable Long id,
-            @RequestParam(defaultValue = "ALUNO") String perfil) {
-        AulaHistoricoDTO aula = aulaService.buscarPorId(id, perfil);
-        return ResponseEntity.ok(aula);
+    @PostMapping("/api/aulas")
+    public ResponseEntity<AulaHistoricoDTO> agendar(@RequestBody AgendarAulaRequest request,
+                                                    @AuthenticationPrincipal UsuarioAutenticado user) {
+        if (request == null) throw new DadoInvalidoException("Dados da aula não informados.");
+        user.exigirInstrutor(request.getInstrutorId());
+        return ResponseEntity.ok(aulaService.agendar(request));
     }
 
-    @PutMapping("/{id}")
-    public ResponseEntity<AulaHistoricoDTO> editarAula(
-            @PathVariable Long id,
-            @RequestBody AgendarAulaRequest request,
-            @RequestParam(defaultValue = "INSTRUTOR") String perfil) {
-        AulaHistoricoDTO aulaAtualizada = aulaService.editarAula(id, request, perfil);
-        return ResponseEntity.ok(aulaAtualizada);
+    @GetMapping("/api/aulas/{id}")
+    public ResponseEntity<AulaHistoricoDTO> buscarPorId(@PathVariable Long id, @AuthenticationPrincipal UsuarioAutenticado user) {
+        return ResponseEntity.ok(aulaService.buscarPorId(id, user));
     }
 
-    @GetMapping("/aluno/{alunoId}")
-    public ResponseEntity<List<AulaHistoricoDTO>> historicoAluno(@PathVariable Long alunoId) {
-        List<AulaHistoricoDTO> historico = aulaService.historicoAluno(alunoId);
-        return ResponseEntity.ok(historico);
+    @PutMapping("/api/aulas/{id}")
+    public ResponseEntity<AulaHistoricoDTO> editarAula(@PathVariable Long id, @RequestBody AgendarAulaRequest request,
+                                                       @AuthenticationPrincipal UsuarioAutenticado user) {
+        return ResponseEntity.ok(aulaService.editarAula(id, request, user));
     }
 
-    @GetMapping("/aluno/{alunoId}/proximas")
-    public ResponseEntity<List<AulaHistoricoDTO>> proximasAluno(
-            @PathVariable Long alunoId,
-            @RequestParam(defaultValue = "3") int limite) {
-        List<AulaHistoricoDTO> proximas = aulaService.proximasAluno(alunoId, limite);
-        return ResponseEntity.ok(proximas);
+    @GetMapping("/api/aulas/aluno/{alunoId}")
+    public ResponseEntity<List<AulaHistoricoDTO>> historicoAluno(@PathVariable Long alunoId,
+                                                                 @AuthenticationPrincipal UsuarioAutenticado user) {
+        user.exigirAluno(alunoId);
+        return ResponseEntity.ok(aulaService.historicoAluno(alunoId));
     }
 
-    @GetMapping("/instrutor/{instrutorId}")
-    public ResponseEntity<List<AulaHistoricoDTO>> historicoInstrutor(@PathVariable Long instrutorId) {
-        List<AulaHistoricoDTO> historico = aulaService.historicoInstrutor(instrutorId);
-        return ResponseEntity.ok(historico);
+    @GetMapping("/api/aulas/aluno/{alunoId}/proximas")
+    public ResponseEntity<List<AulaHistoricoDTO>> proximasAluno(@PathVariable Long alunoId,
+                                                                @RequestParam(defaultValue = "3") int limite,
+                                                                @AuthenticationPrincipal UsuarioAutenticado user) {
+        user.exigirAluno(alunoId);
+        return ResponseEntity.ok(aulaService.proximasAluno(alunoId, limite));
     }
 
-    @GetMapping("/instrutor/{instrutorId}/proximas")
-    public ResponseEntity<List<AulaHistoricoDTO>> proximasInstrutor(
-            @PathVariable Long instrutorId,
-            @RequestParam(defaultValue = "3") int limite) {
-        List<AulaHistoricoDTO> proximas = aulaService.proximasInstrutor(instrutorId, limite);
-        return ResponseEntity.ok(proximas);
+    @GetMapping("/api/aulas/instrutor/{instrutorId}")
+    public ResponseEntity<List<AulaHistoricoDTO>> historicoInstrutor(@PathVariable Long instrutorId,
+                                                                     @AuthenticationPrincipal UsuarioAutenticado user) {
+        user.exigirInstrutor(instrutorId);
+        return ResponseEntity.ok(aulaService.historicoInstrutor(instrutorId));
     }
 
-    @GetMapping("/instrutor/{instrutorId}/resumo")
-    public ResponseEntity<ResumoInstrutorDTO> obterResumoInstrutor(@PathVariable Long instrutorId) {
-        ResumoInstrutorDTO resumo = aulaService.obterResumoInstrutor(instrutorId);
-        return ResponseEntity.ok(resumo);
+    @GetMapping("/api/aulas/instrutor/{instrutorId}/proximas")
+    public ResponseEntity<List<AulaHistoricoDTO>> proximasInstrutor(@PathVariable Long instrutorId,
+                                                                    @RequestParam(defaultValue = "3") int limite,
+                                                                    @AuthenticationPrincipal UsuarioAutenticado user) {
+        user.exigirInstrutor(instrutorId);
+        return ResponseEntity.ok(aulaService.proximasInstrutor(instrutorId, limite));
     }
 
-    @PatchMapping("/{id}/concluir")
-    public ResponseEntity<AulaHistoricoDTO> concluirAula(@PathVariable Long id) {
-        AulaHistoricoDTO aula = aulaService.concluirAula(id);
-        return ResponseEntity.ok(aula);
+    @GetMapping("/api/aulas/instrutor/{instrutorId}/resumo")
+    public ResponseEntity<ResumoInstrutorDTO> resumoInstrutor(@PathVariable Long instrutorId,
+                                                              @AuthenticationPrincipal UsuarioAutenticado user) {
+        user.exigirInstrutor(instrutorId);
+        return ResponseEntity.ok(aulaService.obterResumoInstrutor(instrutorId));
     }
 
-    @PatchMapping("/{id}/cancelar")
-    public ResponseEntity<AulaHistoricoDTO> cancelarAula(
-            @PathVariable Long id,
-            @RequestParam(defaultValue = "INSTRUTOR") String perfil) {
-        AulaHistoricoDTO aula = aulaService.cancelarAula(id, perfil);
-        return ResponseEntity.ok(aula);
+    @GetMapping("/api/horas/aluno/{alunoId}")
+    public ResponseEntity<ResumoHorasDTO> resumoHoras(@PathVariable Long alunoId,
+                                                      @AuthenticationPrincipal UsuarioAutenticado user) {
+        user.exigirAluno(alunoId);
+        return ResponseEntity.ok(horasService.calcularResumoAluno(alunoId));
     }
 
-    @PostMapping("/{id}/avaliacoes")
-    public ResponseEntity<Void> avaliar(
-            @PathVariable Long id,
-            @RequestBody AvaliacaoRequest request) {
-        aulaService.avaliar(id, request);
+    @PatchMapping("/api/aulas/{id}/concluir")
+    public ResponseEntity<AulaHistoricoDTO> concluirAula(@PathVariable Long id, @AuthenticationPrincipal UsuarioAutenticado user) {
+        return ResponseEntity.ok(aulaService.concluirAula(id, user));
+    }
+
+    @PatchMapping("/api/aulas/{id}/cancelar")
+    public ResponseEntity<AulaHistoricoDTO> cancelarAula(@PathVariable Long id, @AuthenticationPrincipal UsuarioAutenticado user) {
+        return ResponseEntity.ok(aulaService.cancelarAula(id, user));
+    }
+
+    @PostMapping("/api/aulas/{id}/avaliacoes")
+    public ResponseEntity<Void> avaliar(@PathVariable Long id, @RequestBody AvaliacaoRequest request,
+                                        @AuthenticationPrincipal UsuarioAutenticado user) {
+        aulaService.avaliar(id, request, user);
         return ResponseEntity.ok().build();
     }
 }
